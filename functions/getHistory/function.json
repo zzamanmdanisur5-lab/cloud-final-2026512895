@@ -1,0 +1,29 @@
+{
+  "bindings": [
+    {
+      "authLevel": "anonymous",
+      "type": "httpTrigger",
+      "direction": "in",
+      "name": "req",
+      "methods": [
+        "get",
+        "post"
+      ]
+    },
+    {
+      "type": "http",
+      "direction": "out",
+      "name": "res"
+    },
+    {
+      "name": "historyDocs",
+      "direction": "in",
+      "type": "cosmosDB",
+      "methods": [],
+      "databaseName": "BakeryDB",
+      "containerName": "Telemetry",
+      "connection": "CosmosDB",
+      "sqlQuery": "SELECT * FROM c WHERE c.deviceId = 's08-2026512895' ORDER BY c._ts ASC"
+    }
+  ]
+}

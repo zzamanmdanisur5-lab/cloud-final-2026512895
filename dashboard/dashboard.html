@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SenseCloud Dashboard — S08 Bakery Proofing Room</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f5f6f8; color: #1f2328; padding: 24px; }
+        .wrapper { max-width: 1050px; margin: auto; display: flex; flex-direction: column; gap: 20px; }
+        
+        /* SenseCloud Header */
+        .header h1 { font-size: 28px; font-weight: 700; color: #111; margin-bottom: 4px; }
+        .header p { font-size: 14px; color: #57606a; }
+
+        /* Top Metric Cards (SenseCloud Style) */
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+        .kpi-card { background: #ffffff; border: 1px solid #d0d7de; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .kpi-card .label { font-size: 13px; color: #57606a; font-weight: 600; margin-bottom: 8px; }
+        .kpi-card .value-temp { font-size: 36px; font-weight: 700; color: #cf222e; }
+        .kpi-card .value-hum { font-size: 36px; font-weight: 700; color: #0969da; }
+        .kpi-card .value-abs { font-size: 32px; font-weight: 700; color: #1f2328; }
+        .kpi-card .sub-info { font-size: 13px; color: #57606a; margin-top: 6px; }
+
+        /* Chart & Table Panels */
+        .panel { background: #ffffff; border: 1px solid #d0d7de; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .panel-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; color: #1f2328; }
+
+        /* Buttons & Controls */
+        .btn { background: #f6f8fa; border: 1px solid #d0d7de; color: #24292f; padding: 8px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s; }
+        .btn:hover { background: #eaeef2; }
+        .btn-primary { background: #0969da; color: #fff; border-color: #0969da; }
+        .btn-primary:hover { background: #0757ba; }
+        .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; font-size: 14px; }
+        .controls input { padding: 6px 10px; border: 1px solid #d0d7de; border-radius: 6px; }
+
+        /* Status Badges */
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-weight: 700; font-size: 12px; color: white; }
+        .status-UNDER-HUMID { background-color: #0969da; }
+        .status-PROOFING { background-color: #1a7f37; }
+        .status-OVER-HUMID { background-color: #cf222e; }
+
+        /* Table */
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { border-bottom: 1px solid #d0d7de; padding: 10px 12px; text-align: center; }
+        th { background-color: #f6f8fa; color: #24292f; font-weight: 600; }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <!-- Header -->
+    <div class="header">
+        <h1>SenseCloud Dashboard — Bakery Proofing Room (S08)</h1>
+        <p id="statusLine">Latest reading: -- | Last checked: -- | Device: s08-2026512895</p>
+    </div>
+
+    <!-- Top Cards (SenseCloud Style + Min/Max Summary) -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="label">Temperature</div>
+            <div class="value-temp" id="latestTemp">-- °C</div>
+            <div class="sub-info">Alert threshold: &lt; 24 °C</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Humidity</div>
+            <div class="value-hum" id="latestHum">-- %</div>
+            <div class="sub-info">Relative Humidity</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Absolute Humidity &amp; Status</div>
+            <div class="value-abs" id="latestAbs">-- g/m³</div>
+            <div class="sub-info" id="latestStatusBadge">--</div>
+        </div>
+        <div class="kpi-card">
+            <div class="label">Min / Max Abs Humidity (Last 15)</div>
+            <div class="value-abs" style="font-size: 22px; margin-top: 6px;" id="minMaxVal">-- / --</div>
+            <div class="sub-info">Target Proofing: 20 – 32 g/m³</div>
+        </div>
+    </div>
+
+    <!-- SenseCloud Dual-Axis Live Chart (Temperature & Humidity) -->
+    <div class="panel">
+        <canvas id="liveDualChart" height="100"></canvas>
+        <div style="margin-top: 14px;">
+            <button class="btn" onclick="refreshAll()">Refresh now</button>
+        </div>
+    </div>
+
+    <!-- Extension C3: Historical Abs Humidity Line Chart -->
+    <div class="panel">
+        <div class="panel-title">Historical Absolute Humidity Chart (Extension C3)</div>
+        <div class="controls">
+            <label>From: <input type="datetime-local" id="fromTime"></label>
+            <label>To: <input type="datetime-local" id="toTime"></label>
+            <button class="btn btn-primary" onclick="loadHistory()">Load History Chart</button>
+        </div>
+        <canvas id="historyChart" height="90"></canvas>
+    </div>
+
+    <!-- Latest 15 Readings Table -->
+    <div class="panel">
+        <div class="panel-title">Latest 15 Telemetry Readings</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp (UTC)</th>
+                    <th>Temp (°C)</th>
+                    <th>RH (%)</th>
+                    <th>Abs Humidity (g/m³)</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const BASE_URL = "https://func-s08-2026512895-ahahexezdmhyd4g7.japaneast-01.azurewebsites.net/api";
+    const LATEST_API = `${BASE_URL}/GetLatestReadings`;
+    const HISTORY_API = `${BASE_URL}/getHistory`;
+
+    let dualChart = null;
+    let historyChart = null;
+
+    window.onload = () => {
+        const now = new Date();
+        const past = new Date(now.getTime() - 72 * 60 * 60 * 1000);
+        document.getElementById("toTime").value = now.toISOString().slice(0, 16);
+        document.getElementById("fromTime").value = past.toISOString().slice(0, 16);
+        refreshAll();
+    };
+
+    function refreshAll() {
+        fetchLatest();
+        loadHistory();
+    }
+
+    async function fetchLatest() {
+        try {
+            const res = await fetch(LATEST_API);
+            const data = await res.json();
+            if (!data.length) return;
+
+            // Latest reading (index 0 because sorted DESC)
+            const latest = data[0];
+            const latestTime = latest.timestamp ? new Date(latest.timestamp).toLocaleString() : "--";
+            const checkedTime = new Date().toLocaleTimeString();
+
+            document.getElementById("statusLine").innerText = `Latest reading: ${latestTime} | Last checked: ${checkedTime} | Device: s08-2026512895`;
+            document.getElementById("latestTemp").innerText = `${Number(latest.temperature).toFixed(1)} °C`;
+            document.getElementById("latestHum").innerText = `${Number(latest.humidity).toFixed(1)} %`;
+            document.getElementById("latestAbs").innerText = `${Number(latest.absHumidity).toFixed(2)} g/m³`;
+            document.getElementById("latestStatusBadge").innerHTML = `<span class="badge status-${latest.status}">${latest.status}</span>`;
+
+            // Min / Max Abs Humidity across last 15
+            const absValues = data.map(d => d.absHumidity);
+            const minAbs = Math.min(...absValues).toFixed(2);
+            const maxAbs = Math.max(...absValues).toFixed(2);
+            document.getElementById("minMaxVal").innerText = `${minAbs} / ${maxAbs} g/m³`;
+
+            // Populate Table
+            const tbody = document.getElementById("tableBody");
+            tbody.innerHTML = data.map(d => `
+                <tr>
+                    <td>${d.timestamp || ""}</td>
+                    <td>${d.temperature}</td>
+                    <td>${d.humidity}</td>
+                    <td><strong>${d.absHumidity}</strong></td>
+                    <td><span class="badge status-${d.status}">${d.status}</span></td>
+                </tr>
+            `).join("");
+
+            // Render SenseCloud Dual-Axis Chart (Oldest -> Newest)
+            const chronological = [...data].reverse();
+            const labels = chronological.map(d => d.timestamp ? new Date(d.timestamp).toLocaleTimeString() : "");
+            const temps = chronological.map(d => d.temperature);
+            const hums = chronological.map(d => d.humidity);
+
+            const ctx = document.getElementById("liveDualChart").getContext("2d");
+            if (dualChart) dualChart.destroy();
+
+            dualChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: "Temperature (°C)",
+                            data: temps,
+                            borderColor: "#cf222e",
+                            backgroundColor: "rgba(207, 34, 46, 0.1)",
+                            yAxisID: "yTemp",
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0.1
+                        },
+                        {
+                            label: "Humidity (%)",
+                            data: hums,
+                            borderColor: "#0969da",
+                            backgroundColor: "rgba(9, 105, 218, 0.1)",
+                            yAxisID: "yHum",
+                            borderWidth: 2,
+                            pointRadius: 3,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: "index", intersect: false },
+                    scales: {
+                        yTemp: {
+                            type: "linear",
+                            position: "left",
+                            title: { display: true, text: "°C" }
+                        },
+                        yHum: {
+                            type: "linear",
+                            position: "right",
+                            title: { display: true, text: "%" },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+        } catch (err) {
+            console.error("Error fetching latest:", err);
+        }
+    }
+
+    async function loadHistory() {
+        try {
+            const fromVal = document.getElementById("fromTime").value;
+            const toVal = document.getElementById("toTime").value;
+            const fromISO = fromVal ? new Date(fromVal).toISOString() : "";
+            const toISO = toVal ? new Date(toVal).toISOString() : "";
+
+            const res = await fetch(`${HISTORY_API}?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(toISO)}`);
+            const historyData = await res.json();
+
+            const labels = historyData.map(d => new Date(d.timestamp).toLocaleTimeString());
+            const values = historyData.map(d => d.absHumidity);
+
+            const ctx = document.getElementById("historyChart").getContext("2d");
+            if (historyChart) historyChart.destroy();
+
+            historyChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: "Absolute Humidity (g/m³)",
+                        data: values,
+                        borderColor: "#1a7f37",
+                        backgroundColor: "rgba(26, 127, 55, 0.12)",
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.25
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { title: { display: true, text: "g/m³" } },
+                        x: { title: { display: true, text: "Time" } }
+                    }
+                }
+            });
+        } catch (err) {
+            console.error("Error loading history:", err);
+        }
+    }
+
+    setInterval(fetchLatest, 15000);
+</script>
+</body>
+</html>

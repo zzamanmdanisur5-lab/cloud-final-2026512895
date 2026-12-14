@@ -1,0 +1,30 @@
+{
+  "bindings": [
+    {
+      "authLevel": "anonymous",
+      "type": "httpTrigger",
+      "direction": "in",
+      "name": "req",
+      "methods": [
+        "get",
+        "post"
+      ]
+    },
+    {
+      "type": "http",
+      "direction": "out",
+      "name": "res"
+    },
+    {
+      "name": "inputDocuments",
+      "direction": "in",
+      "type": "cosmosDB",
+      "methods": [],
+      "databaseName": "BakeryDB",
+      "containerName": "Telemetry",
+      "connection": "CosmosDB",
+      "connectionStringSetting": "CosmosDBConnectionString",
+      "sqlQuery": "SELECT TOP 15 * FROM c WHERE c.deviceId = 's08-2026512895' ORDER BY c._ts DESC"
+    }
+  ]
+}

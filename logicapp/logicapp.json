@@ -1,0 +1,71 @@
+{
+    "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "contentVersion": "1.0.0.0",
+        "triggers": {
+            "When_an_HTTP_request_is_received": {
+                "type": "Request",
+                "kind": "Http"
+            }
+        },
+        "actions": {
+            "Condition": {
+                "actions": {
+                    "Send_an_email_(V2)": {
+                        "type": "ApiConnection",
+                        "inputs": {
+                            "host": {
+                                "connection": {
+                                    "name": "@parameters('$connections')['outlook']['connectionId']"
+                                }
+                            },
+                            "method": "post",
+                            "body": {
+                                "To": "zzamanmdanisur5@gmail.com",
+                                "Subject": "[S08] Bakery ALERT: <temperature> C, <humidity> %",
+                                "Body": "<p class=\"editor-paragraph\">Alert! Bakery Proofing Room (Device: s08-2026512895) temperature has dropped below 24°C.<br>Please check the proofing room conditions immediately.</p><br>",
+                                "Importance": "Normal"
+                            },
+                            "path": "/v2/Mail"
+                        }
+                    }
+                },
+                "runAfter": {},
+                "else": {
+                    "actions": {}
+                },
+                "expression": {
+                    "and": [
+                        {
+                            "less": [
+                                "@float(triggerBody()[0]['data']['body']['temperature'])",
+                                24
+                            ]
+                        }
+                    ]
+                },
+                "type": "If"
+            }
+        },
+        "outputs": {},
+        "parameters": {
+            "$connections": {
+                "type": "Object",
+                "defaultValue": {}
+            }
+        }
+    },
+    "parameters": {
+        "$connections": {
+            "type": "Object",
+            "value": {
+                "outlook": {
+                    "id": "/subscriptions/546ef15a-e7e7-4386-9b6d-c7da800525bd/providers/Microsoft.Web/locations/japaneast/managedApis/outlook",
+                    "connectionId": "/subscriptions/546ef15a-e7e7-4386-9b6d-c7da800525bd/resourceGroups/rg-s08-2026512895/providers/Microsoft.Web/connections/outlook",
+                    "connectionName": "outlook",
+                    "connectionProperties": {}
+                }
+            }
+        }
+    }
+}
